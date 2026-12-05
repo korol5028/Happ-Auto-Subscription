@@ -1,5 +1,5 @@
 
-name: Update Happ subscription
+name: Update Happ JSON subscription
 
 on:
   workflow_dispatch:
@@ -12,6 +12,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
