@@ -167,7 +167,7 @@ def parse_config(link):
             "serverName": query.get("sni", [host])[0],
             "fingerprint": query.get("fp", ["chrome"])[0],
             "publicKey": query.get("pbk", [""])[0],
-            "shortId": query.get("sid", [""])[0,
+            "shortId": query.get("sid", [""])[0],
             "spiderX": query.get("spx", ["/"])[0]
         }
 
@@ -288,4 +288,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-        
+    
