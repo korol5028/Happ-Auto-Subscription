@@ -6,192 +6,164 @@ from pathlib import Path
 
 import pycountry
 
-RU_COUNTRIES = {
-    "россия": "RU",
-    "сша": "US",
-    "германия": "DE",
-    "швейцария": "CH",
-    "нидерланды": "NL",
-    "франция": "FR",
-    "финляндия": "FI",
-    "польша": "PL",
-    "швеция": "SE",
-    "япония": "JP",
-    "сингапур": "SG",
-    "турция": "TR",
-    "италия": "IT",
-    "испания": "ES",
-    "британия": "GB",
-    "великобритания": "GB",
-    "канада": "CA",
-    "австралия": "AU",
-    "бразилия": "BR",
-    "австрия": "AT",
-    "бельгия": "BE",
-    "чехия": "CZ",
-    "норвегия": "NO",
-    "дания": "DK",
-    "эстония": "EE",
-    "латвия": "LV",
-    "литва": "LT",
-    "украина": "UA",
-    "казахстан": "KZ",
-    "румыния": "RO",
-    "болгария": "BG",
-    "португалия": "PT",
-    "греция": "GR",
-    "ирландия": "IE",
-    "исландия": "IS",
-    "южная корея": "KR",
-    "корея": "KR",
-    "гонконг": "HK",
-    "тайвань": "TW",
-    "индия": "IN",
-    "индонезия": "ID",
-    "малайзия": "MY",
-    "таиланд": "TH",
-    "вьетнам": "VN",
-    "мексика": "MX",
-    "аргентина": "AR",
-    "чили": "CL",
-    "израиль": "IL",
-    "оаэ": "AE",
-    "саудовская аравия": "SA",
-    "юар": "ZA",
+# Русские названия стран.
+RU_NAMES = {
+    "CH": "Швейцария",
+    "DE": "Германия",
+    "NL": "Нидерланды",
+    "FR": "Франция",
+    "JP": "Япония",
+    "US": "США",
+    "GB": "Великобритания",
+    "RU": "Россия",
+    "FI": "Финляндия",
+    "SE": "Швеция",
+    "PL": "Польша",
+    "IT": "Италия",
+    "ES": "Испания",
+    "CA": "Канада",
+    "BR": "Бразилия",
+    "AU": "Австралия",
+    "TR": "Турция",
+    "LV": "Латвия",
+    "LT": "Литва",
+    "EE": "Эстония",
+    "UA": "Украина",
+    "KZ": "Казахстан",
 }
 
-BYPASS_WORDS = (
-    "mlte",
-    "lte",
-    "обход",
-    "белый список",
-    "белые списки",
-    "для улицы",
-    "бс",
-)
+def flag_to_code(flag):
+    """Преобразует флаг Unicode в ISO-код страны."""
+    if len(flag) != 2:
+        return None
 
-SOURCE_NAMES = {
-    "vlessforu": "vlessforu",
-    "pizduk": "PizdukVPN",
-}
+    values = [ord(char) for char in flag]
 
-
-def make_flag(code):
-    if len(code) != 2 or not code.isalpha():
-        return "🇪🇺"
+    if not all(0x1F1E6 <= value <= 0x1F1FF for value in values):
+        return None
 
     return "".join(
-        chr( ord(char) - ord("A") + 0x1F1E6 )
-        for char in code.upper()
+        chr(value - 0x1F1E6 + ord("A"))
+        for value in values
     )
 
 
-def find_country(name):
-    text = name.lower()
+def find_flag(text):
+    """Ищет флаг страны в названии."""
+    for match in re.finditer(
+        r"[\U0001F1E6-\U0001F1FF]{2}",
+        text
+    ):
+        code = flag_to_code(match.group())
 
-    for russian_name, code in RU_COUNTRIES.items():
-        pattern = r"(?<![a-zа-я])" + re.escape(russian_name) + r"(?![a-zа-я])"
-        if re.search(pattern, text):
-            country = pycountry.countries.get(alpha_2=code)
-            return country
-
-    countries = sorted(
-        pycountry.countries,
-        key=lambda country: len(country.name),
-        reverse=True,
-    )
-
-    for country in countries:
-        names = [country.name]
-
-        if hasattr(country, "official_name"):
-            names.append(country.official_name)
-
-        if hasattr(country, "common_name"):
-            names.append(country.common_name)
-
-        for country_name in names:
-            pattern = (
-                r"(?<![a-z])"
-                + re.escape(country_name.lower())
-                + r"(?![a-z])"
-            )
-
-            if re.search(pattern, text):
-                return country
+        if code and pycountry.countries.get(alpha_2=code):
+            return code
 
     return None
 
 
-def find_source(name):
-    text = name.lower()
+def country_name(code):
+    """Возвращает русское или английское название страны."""
+    if code in RU_NAMES:
+        return RU_NAMES[code]
 
-    for key, source in SOURCE_NAMES.items():
-        if key in text:
-            return source
-
-    return "источник"
-
-
-def rename_profile(profile):
-    if not isinstance(profile, dict):
-        return profile
-
-    field = "remarks" if "remarks" in profile else "name"
-
-    if field not in profile or not isinstance(profile[field], str):
-        return profile
-
-    original_name = profile[field]
-    lowered = original_name.lower()
-
-    if "автовыбор" in lowered:
-        profile[field] = "⚡ Автовыбор"
-        return profile
-
-    if any(word in lowered for word in BYPASS_WORDS):
-        profile[field] = "🇪🇺LTE"
-        return profile
-
-    country = find_country(original_name)
-    source = find_source(original_name)
+    country = pycountry.countries.get(alpha_2=code)
 
     if country:
-        flag = make_flag(country.alpha_2)
-        country_name = RU_COUNTRIES.get(
-            country.name.lower(),
-            country.name
-        )
-        profile[field] = f"{flag}{country_name} | {source}"
-    else:
-        profile[field] = f"🇪🇺Европа | {source}"
+        return country.name
 
-    return profile
+    return "Европа"
+
+
+def rename_record(record, source):
+    """Переименовывает тестовую JSON-запись."""
+    if not isinstance(record, dict):
+        return record
+
+    field = next(
+        (
+            key for key in ("remarks", "name", "title")
+            if isinstance(record.get(key), str)
+        ),
+        None
+    )
+
+    if field is None:
+        return record
+
+    original = record[field]
+
+    if "автовыбор" in original.lower():
+        record[field] = "⚡ Автовыбор"
+        return record
+
+    if any(
+        word in original.lower()
+        for word in (
+            "lte",
+            "mlte",
+            "обход",
+            "белый список",
+            "для улицы",
+        )
+    ):
+        record[field] = "🇪🇺LTE"
+        return record
+
+    code = find_flag(original)
+
+    if code:
+        flag = "".join(
+            chr(ord(char) - ord("A") + 0x1F1E6)
+            for char in code
+        )
+        name = country_name(code)
+        record[field] = f"{flag}{name} | {source}"
+    else:
+        record[field] = f"🇪🇺Европа | {source}"
+
+    return record
 
 
 def main():
-    input_file = Path(
-        sys.argv[1] if len(sys.argv) > 1 else "subscription.json"
+    input_path = Path(
+        sys.argv[1] if len(sys.argv) > 1 else "test.json"
     )
-    output_file = Path(
+
+    output_path = Path(
         sys.argv[2] if len(sys.argv) > 2 else "renamed.json"
     )
 
-    with input_file.open("r", encoding="utf-8") as file:
+    with input_path.open("r", encoding="utf-8") as file:
         data = json.load(file)
 
+    source = (
+        sys.argv[3]
+        if len(sys.argv) > 3
+        else "vlessforu"
+    )
+
     if isinstance(data, list):
-        data = [rename_profile(item) for item in data]
+        data = [
+            rename_record(item, source)
+            for item in data
+        ]
     elif isinstance(data, dict):
-        data = rename_profile(data)
+        data = rename_record(data, source)
     else:
-        raise ValueError("Неподдерживаемая структура JSON")
+        raise ValueError("Ожидался JSON-объект или список")
 
-    with output_file.open("w", encoding="utf-8") as file:
-        json.dump(data, file, ensure_ascii=False, indent=2)
+    with output_path.open("w", encoding="utf-8") as file:
+        json.dump(
+            data,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
 
-    print(f"Готово: {output_file}")
+    print(f"Обработано. Результат: {output_path}")
 
 
 if __name__ == "__main__":
     main()
+    
