@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pycountry
 
-# Русские названия стран.
 RU_NAMES = {
     "CH": "Швейцария",
     "DE": "Германия",
@@ -25,15 +24,22 @@ RU_NAMES = {
     "BR": "Бразилия",
     "AU": "Австралия",
     "TR": "Турция",
-    "LV": "Латвия",
-    "LT": "Литва",
-    "EE": "Эстония",
-    "UA": "Украина",
     "KZ": "Казахстан",
 }
 
+SPECIAL_WORDS = (
+    "lte",
+    "mlte",
+    "обход",
+    "обходы",
+    "бс",
+    "белый список",
+    "белые списки",
+    "для улицы",
+)
+
+
 def flag_to_code(flag):
-    """Преобразует флаг Unicode в ISO-код страны."""
     if len(flag) != 2:
         return None
 
@@ -48,22 +54,39 @@ def flag_to_code(flag):
     )
 
 
-def find_flag(text):
-    """Ищет флаг страны в названии."""
-    for match in re.finditer(
-        r"[\U0001F1E6-\U0001F1FF]{2}",
-        text
-    ):
-        code = flag_to_code(match.group())
+def find_start_flag(text):
+    text = text.lstrip()
 
-        if code and pycountry.countries.get(alpha_2=code):
-            return code
+    match = re.match(
+        r"^([\U0001F1E6-\U0001F1FF]{2})",
+        text
+    )
+
+    if not match:
+        return None
+
+    code = flag_to_code(match.group(1))
+
+    if code and pycountry.countries.get(alpha_2=code):
+        return code
 
     return None
 
 
-def country_name(code):
-    """Возвращает русское или английское название страны."""
+def is_special(text):
+    lowered = text.lower()
+
+    for word in SPECIAL_WORDS:
+        if word == "бс":
+            if re.search(r"(?<![а-яa-z])бс(?![а-яa-z])", lowered):
+                return True
+        elif word in lowered:
+            return True
+
+    return False
+
+
+def get_country_name(code):
     if code in RU_NAMES:
         return RU_NAMES[code]
 
@@ -76,7 +99,6 @@ def country_name(code):
 
 
 def rename_record(record, source):
-    """Переименовывает тестовую JSON-запись."""
     if not isinstance(record, dict):
         return record
 
@@ -97,28 +119,21 @@ def rename_record(record, source):
         record[field] = "⚡ Автовыбор"
         return record
 
-    if any(
-        word in original.lower()
-        for word in (
-            "lte",
-            "mlte",
-            "обход",
-            "белый список",
-            "для улицы",
-        )
-    ):
+    if is_special(original):
         record[field] = "🇪🇺LTE"
         return record
 
-    code = find_flag(original)
+    code = find_start_flag(original)
 
     if code:
+        country_name = get_country_name(code)
+
         flag = "".join(
             chr(ord(char) - ord("A") + 0x1F1E6)
             for char in code
         )
-        name = country_name(code)
-        record[field] = f"{flag}{name} | {source}"
+
+        record[field] = f"{flag}{country_name} | {source}"
     else:
         record[field] = f"🇪🇺Европа | {source}"
 
@@ -134,14 +149,14 @@ def main():
         sys.argv[2] if len(sys.argv) > 2 else "renamed.json"
     )
 
-    with input_path.open("r", encoding="utf-8") as file:
-        data = json.load(file)
-
     source = (
         sys.argv[3]
         if len(sys.argv) > 3
         else "vlessforu"
     )
+
+    with input_path.open("r", encoding="utf-8") as file:
+        data = json.load(file)
 
     if isinstance(data, list):
         data = [
@@ -151,17 +166,12 @@ def main():
     elif isinstance(data, dict):
         data = rename_record(data, source)
     else:
-        raise ValueError("Ожидался JSON-объект или список")
+        raise ValueError("Неподдерживаемая структура JSON")
 
     with output_path.open("w", encoding="utf-8") as file:
-        json.dump(
-            data,
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
+        json.dump(data, file, ensure_ascii=False, indent=2)
 
-    print(f"Обработано. Результат: {output_path}")
+    print(f"Готово: {output_path}")
 
 
 if __name__ == "__main__":
